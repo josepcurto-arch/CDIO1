@@ -36,6 +36,7 @@ externalScripts:
   NomExtractShorelines: "extract_shorelines.py"
   NomShorelineUtils: "shoreline_utils.py"
   NomAnalize: "analyze.py"
+  NomUtils: "utils.py"
   Project: "castelldefels_h1_2025"
 
 

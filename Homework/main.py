@@ -124,6 +124,18 @@ def process_single_date(t_idx):
         rgb_stack = data_date.sel(band=['red', 'green', 'blue'])
         rgb_output_path = os.path.join(folders['rgb'], f'rgb_{date_str}.tif')
         rgb_stack.rio.write_crs("EPSG:4326").rio.to_raster(rgb_output_path)
+
+        
+        arguments_extractGeotiff = [sys.executable,
+                                   os.path.join(config["externalScripts"]["dir"],config["externalScripts"]["NomUtils"]),
+                                   output_path]
+
+
+        resultat_extractGeotiff = subprocess.run(arguments_extractGeotiff,  capture_output=True, text=True)
+        print(resultat_extractGeotiff) 
+
+
+
         print("data descarregada")
 
 
@@ -147,5 +159,12 @@ if __name__ == '__main__':
     with ThreadPoolExecutor(max_workers=MAX_WORKERS) as executor:
         results_multi = list(executor.map(process_single_date, range(total_times)))
 
+
+
+
+
+
+
     end_multi = time.time()
     print(f"\nProcés finalitzat amb èxit en {end_multi - start_multi:.2f} segons!")
+
