@@ -5,7 +5,7 @@ geojson_file: "polygon.geojson"
 
 search:
   catalog_url: "https://earth-search.aws.element84.com/v1"
-  collection: "sentinel-2-l2a"
+  collection: "sentinel-2-l1c"
   start_date: "2025-01-01"
   end_date: "2025-06-30"
   max_cloud_cover: 40

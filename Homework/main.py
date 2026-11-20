@@ -27,7 +27,7 @@ warnings.filterwarnings('ignore', category=RuntimeWarning)
 # 1. CARREGAR CONFIGURACIÓ, RUTES I MÒDULS LOCALS
 # ------------------------------------------------------------------------------
 project_root = os.path.dirname(os.path.abspath(__file__))  # Homework/
-
+os.environ["AWS_NO_SIGN_REQUEST"] = "YES"
 api_dir = os.path.join(project_root, 'API')
 waterbodies_dir = os.path.join(api_dir, 'waterbodies')
 
@@ -92,12 +92,9 @@ folders = {
     'green': os.path.join(project_root, 'banda_green'),
     'blue': os.path.join(project_root, 'banda_blue'),
     'nir': os.path.join(project_root, 'banda_nir'),
-    'ndwi': os.path.join(project_root, 'ndwi'),
-    'rgb': os.path.join(project_root, 'rgb'),
-    'waterbody': os.path.join(project_root,"outputs", output_cfg.get('waterbody_dir')),#El segon argument de la funció GET serveix com a valor per defecet en el cas que en el fitxer de configuració no hi aparegui 
-    'coastline': os.path.join(project_root,"outputs", output_cfg.get('coastline_dir')),#
+    'rgb': os.path.join(project_root, 'rgb'), 
     'plots': os.path.join(project_root,"outputs", output_cfg.get('plots_dir')),#
-    'shorelines': os.path.join(project_root,"outputs", output_cfg.get('shoreline_dir'))
+
     #
 }
 
@@ -127,59 +124,11 @@ def process_single_date(t_idx):
         rgb_stack = data_date.sel(band=['red', 'green', 'blue'])
         rgb_output_path = os.path.join(folders['rgb'], f'rgb_{date_str}.tif')
         rgb_stack.rio.write_crs("EPSG:4326").rio.to_raster(rgb_output_path)
+        print("data descarregada")
 
-        # 3. Càlcul i exportació del NDWI
-        green = data_date.sel(band='green')
-        nir = data_date.sel(band='nir')
+
+
         
-        denominator = green + nir
-        ndwi = xr.where(np.abs(denominator) > 1e-6, (green - nir) / denominator, 0.0)
-        ndwi = ndwi.fillna(0.0)
-
-        ndwi_output_path = os.path.join(folders['ndwi'], f'ndwi_{date_str}.tif')
-        ndwi_rio = ndwi.rio.write_crs("EPSG:4326")
-        ndwi_rio.rio.to_raster(ndwi_output_path)
-
-        # 4. EXECUTAR DETECCIÓ DIRECTA D'AIGUA I LÍNIES DE COSTA
-        ndwi_array = ndwi.values
-        waterbody_array = detect_waterbody(ndwi_array)
-        coastline_array = estimate_coastline(waterbody_array)
-
-        # Preservar metadades geogràfiques originals amb copy(data=...)
-        water_da = ndwi.copy(data=waterbody_array)
-        water_da.rio.write_crs("EPSG:4326").rio.to_raster(
-            os.path.join(folders['waterbody'], f'waterbody_{date_str}.tif')
-        )
-
-        coast_da = ndwi.copy(data=coastline_array)
-        coast_da.rio.write_crs("EPSG:4326").rio.to_raster(
-            os.path.join(folders['coastline'], f'coastline_{date_str}.tif')
-        )
-
-        # 5. Generar i guardar les gràfiques PNG (Thread-Safe + aspect='auto' per evitar imatges aplanades)
-        height, width = waterbody_array.shape
-        aspect_ratio = width / max(height, 1)
-        fig_height = max(3, 10 / aspect_ratio)
-
-        # Plot Waterbody
-        fig_w, ax_w = plt.subplots(figsize=(10, fig_height))
-        ax_w.imshow(waterbody_array, cmap='Blues', vmin=0, vmax=1, aspect='auto')
-        ax_w.set_title(f"Waterbody Detection ({date_str})")
-        ax_w.axis('off')
-        fig_w.savefig(os.path.join(folders['plots'], f'waterbody_{date_str}.png'), bbox_inches='tight', dpi=150)
-        plt.close(fig_w)
-
-        # Plot Coastline
-        fig_c, ax_c = plt.subplots(figsize=(10, fig_height))
-        ax_c.imshow(coastline_array, cmap='Reds', vmin=0, vmax=1, aspect='auto')
-        ax_c.set_title(f"Coastline Estimation ({date_str})")
-        ax_c.axis('off')
-        fig_c.savefig(os.path.join(folders['plots'], f'coastline_{date_str}.png'), bbox_inches='tight', dpi=150)
-        plt.close(fig_c)
-        print(f"Completada la data: {date_str}")
-        return date_str
-
-
     except Exception as e:
         print(f"Error processant t_idx {t_idx}: {e}")
         return None
@@ -200,79 +149,3 @@ if __name__ == '__main__':
 
     end_multi = time.time()
     print(f"\nProcés finalitzat amb èxit en {end_multi - start_multi:.2f} segons!")
-
-    ## Executem el codi extern De EXTRACT SHORELINES
-    
-    arguments_ExtractShorelines = [sys.executable,
-                                   os.path.join(config["externalScripts"]["dir"],config["externalScripts"]["NomExtractShorelines"]),
-                                   "-p",
-                                   config["externalScripts"]["Project"],
-                                   "--mask-dir",
-                                   folders['waterbody'],
-                                   "--polygon" ,
-                                   geojson_path]
-
-        #os.path.join(config["externalScripts"]["dir"],"projects", "castelldefels_h1_2025"),
-        #python extract_shorelines.py -p castelldefels_h1_2025 --mask-dir /home/cbltic/CDIO1/Homework/outputs/waterbody --polygon /home/cbltic/CDIO1/Homework/API/polygon.geojson
-    resultat_ExtractShorelines = subprocess.run(arguments_ExtractShorelines,  capture_output=True, text=True)
-    if resultat_ExtractShorelines == 0:
-        print("Extract Shorelines executat amb èxit")
-
-    else:
-        print("Error en executar Extract_shorelines")
-        print(resultat_ExtractShorelines.stderr)
-
-
- ## Executem el codi extern De CALCULETE EROSION
-    
-    arguments_CalculateErosion = [sys.executable, #això és com dir python
-                                   os.path.join(config["externalScripts"]["dir"],config["externalScripts"]["NomErosion"]), #aqui et diu el nom del programa
-                                   "-p",
-                                   config["externalScripts"]["Project"]]
-    
-    resultat_CalculateErosion = subprocess.run(arguments_CalculateErosion,  capture_output=True, text=True)
-    if resultat_CalculateErosion == 0:
-        print("CalculateErosion executat amb èxit")
-    else:
-        print("Error en executar CalculateErosion")
-        print(resultat_CalculateErosion.stderr)
-
- ## Executem el codi extern De analize.py
-    
-    arguments_Analize = [sys.executable, #això és com dir python
-                                   os.path.join(config["externalScripts"]["dir"],config["externalScripts"]["NomAnalize"]), #aqui et diu el nom del programa
-                                   "-p",
-                                   config["externalScripts"]["Project"]]
-    
-    resultat_Analize = subprocess.run(arguments_Analize,  capture_output=True, text=True)
-
-    if resultat_Analize == 0:
-        print("Analize executat amb èxit")
-    else:
-        print("Error en executar Analize")
-        print(resultat_Analize.stderr)
-
- ## Executem el codi extern De errorEstimator.py
-    
-    arguments_ErrorEstimator = [sys.executable, #això és com dir python
-                                   os.path.join(config["externalScripts"]["dir"],config["externalScripts"]["NomError"]), #aqui et diu el nom del programa
-                                   "-p",
-                                   config["externalScripts"]["Project"],
-                                   "-g",
-                                   os.path.join("coastline_estimator","projects","castelldefels_h1_2025","input","ground_truth"),
-                                   "--no-plot"
-                                   ]
-
-    resultat_ErrorEstimator = subprocess.run(arguments_ErrorEstimator,  capture_output=True, text=True)
-    
-    if resultat_ErrorEstimator == 0:
-        print("Error Estimator executat amb èxit")
-        print(resultat_ErrorEstimator.stdout)
-
-    else:
-        print("Error en executar Error estimator")
-        print(resultat_ErrorEstimator.stderr)
-        print(resultat_ErrorEstimator.stdout)
-
-
-
