@@ -2,6 +2,7 @@ import rasterio
 import matplotlib.pyplot as plt
 import sys
 import numpy as np
+import json
 
 def show_geotiff(tif_path, downsample_normalize=True, title=""):
     with rasterio.open(tif_path) as src:
@@ -25,11 +26,11 @@ def show_geotiff(tif_path, downsample_normalize=True, title=""):
             avg_val = np.mean(img[max(0, y_pix-1):y_pix+2, max(0, x_pix-1):x_pix+2])
 
             lon, lat = rasterio.transform.xy(transform, y_pix, x_pix)
-            print(f"Clicked pixel: ({x_pix}, {y_pix})")
-            print(f"Coordinates: ({lon:.6f}, {lat:.6f})")
-            print(f"Pixel Value: {val}")
-            print(f"Average Value (3x3 window): {avg_val:.2f}")
-            clicked_coords.append((lon, lat, val))
+            #print(f"Clicked pixel: ({x_pix}, {y_pix})")
+            #print(f"Coordinates: ({lon:.6f}, {lat:.6f})")
+            #print(f"Pixel Value: {val}")
+            #print(f"Average Value (3x3 window): {avg_val:.2f}")
+            clicked_coords.append((lon, lat))
             plt.close(fig)  # close after one click
 
         cid = fig.canvas.mpl_connect('button_press_event', onclick)
@@ -47,4 +48,6 @@ if __name__ == "__main__":
         Usage: python utils.py <path_to_geotiff>. 
         E.g python utils.py S2B_MSIL2A_20250107T051119_N0511_R019_T43QHU_20250107T080132_green.tif
     """
-    show_geotiff(sys.argv[1])
+    res = show_geotiff(sys.argv[1])
+    if res:
+        print(json.dumps(res))

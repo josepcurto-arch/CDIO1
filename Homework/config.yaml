@@ -7,7 +7,7 @@ search:
   catalog_url: "https://earth-search.aws.element84.com/v1"
   collection: "sentinel-2-l1c"
   start_date: "2025-01-01"
-  end_date: "2025-06-30"
+  end_date: "2025-01-30"
   max_cloud_cover: 40
   target_epsg: "EPSG:4326"
 
@@ -39,4 +39,6 @@ externalScripts:
   NomUtils: "utils.py"
   Project: "castelldefels_h1_2025"
 
-
+Calibration:
+  YCenterPoint: "17.03422222"
+  XCenterPoint: "78.18308333"

@@ -5,6 +5,7 @@ import warnings
 from concurrent.futures import ThreadPoolExecutor
 import concurrent.futures
 import subprocess
+import json
 
 import matplotlib
 # Configurar backend no interactiu ABANS d'importar pyplot (crític per multithreading)
@@ -19,6 +20,7 @@ import stackstac
 import numpy as np
 import xarray as xr
 import rioxarray
+
 
 print("Iniciant programa!")
 warnings.filterwarnings('ignore', category=RuntimeWarning)
@@ -130,11 +132,28 @@ def process_single_date(t_idx):
                                    os.path.join(config["externalScripts"]["dir"],config["externalScripts"]["NomUtils"]),
                                    output_path]
 
+        proces = subprocess.run(arguments_extractGeotiff,  capture_output=True, text=False)
+        print(proces) 
+        # Comprovem si hi ha hagut algun error d'execució a utils.py
+        if proces.returncode != 0:
+            print("Error executant utils.py:")
+            print(proces.stderr)
+            return None
 
-        resultat_extractGeotiff = subprocess.run(arguments_extractGeotiff,  capture_output=True, text=True)
-        print(resultat_extractGeotiff) 
+        # Agafem l'última línia impresa (per si alguna llibreria treu avisos abans)
+        linies = proces.stdout.strip().splitlines()
+        if not linies:
+            return None
 
-
+        try:
+            lon, lat = json.loads(linies[-1])
+            print (lon)
+            print (lat)
+            return (lon, lat)
+            
+        except json.JSONDecodeError:
+            print(f"No s'han pogut llegir les coordenades: {linies[-1]}")
+            return None
 
         print("data descarregada")
 
@@ -158,7 +177,47 @@ if __name__ == '__main__':
 
     with ThreadPoolExecutor(max_workers=MAX_WORKERS) as executor:
         results_multi = list(executor.map(process_single_date, range(total_times)))
+        print(results_multi)
 
+
+
+
+    # Posa aquí el teu valor real de referència (Lon, Lat)
+    REF_LON = float(config['Calibration']['XCenterPoint'])
+    REF_LAT = float(config['Calibration']['YCenterPoint'])
+
+    # 2. Separem les coordenades clicades
+    dades = np.array(results_multi)
+    lons = dades[:, 0]
+    lats = dades[:, 1]
+
+    # 3. Factors de conversió de graus a metres (tenint en compte la latitud)
+    m_per_deg_lat = 111320.0
+    m_per_deg_lon = 111320.0 * np.cos(np.radians(REF_LAT))
+
+    # 4. Càlcul d'errors en graus
+    err_x_deg = lons - REF_LON
+    err_y_deg = lats - REF_LAT
+
+    rmse_x_deg = np.sqrt(np.mean(err_x_deg**2))
+    rmse_y_deg = np.sqrt(np.mean(err_y_deg**2))
+    rmse_total_deg = np.sqrt(np.mean(err_x_deg**2 + err_y_deg**2))
+
+    # 5. Càlcul d'errors en metres
+    err_x_m = err_x_deg * m_per_deg_lon
+    err_y_m = err_y_deg * m_per_deg_lat
+
+    rmse_x_m = np.sqrt(np.mean(err_x_m**2))
+    rmse_y_m = np.sqrt(np.mean(err_y_m**2))
+    rmse_total_m = np.sqrt(np.mean(err_x_m**2 + err_y_m**2))
+
+    # 6. Mostrem tots els resultats
+    print("\n--- CÀLCUL D'ERROR (RMSE) ---")
+    print(f"Punt de referència: ({REF_LON}, {REF_LAT})")
+    print(f"RMSE Eix X (Longitud): {rmse_x_deg:.8f}°  |  {rmse_x_m:.2f} m")
+    print(f"RMSE Eix Y (Latitud):  {rmse_y_deg:.8f}°  |  {rmse_y_m:.2f} m")
+    print(f"RMSE Total 2D:         {rmse_total_deg:.8f}°  |  {rmse_total_m:.2f} m")
+            
 
 
 
