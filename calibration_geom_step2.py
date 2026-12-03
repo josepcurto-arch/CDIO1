@@ -12,7 +12,7 @@ with rasterio.open(input_tif) as src:
     profile = src.profile.copy()
     t = src.transform
 
-    # Restamos el error (dx, dy) en los términos de traslación (c, f)
+    # Restem l'error (dx, dy) en els termes de traslació (c, f)
     calibrated_transform = Affine(
         t.a, t.b, t.c - dx,
         t.d, t.e, t.f - dy
