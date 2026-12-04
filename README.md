@@ -12,9 +12,10 @@ Repositori de l'assignatura **CDIO1** (EETAC, 2026). Conté el codi de classe qu
 4. [Pipeline principal: de Sentinel-2 a la línia de costa](#4-pipeline-principal-de-sentinel-2-a-la-línia-de-costa-homeworkmainpy)
 5. [Coastline estimator: erosió i validació](#5-coastline-estimator-erosió-i-validació)
 6. [ShoreTrend: anàlisi i predicció de l'erosió (S10–S12)](#6-shoretrend-anàlisi-i-predicció-de-lerosió-s10s12)
-7. [Mòduls de classe](#7-mòduls-de-classe)
-8. [Correspondència amb les sessions](#8-correspondència-amb-les-sessions)
-9. [Problemes coneguts i avisos](#9-problemes-coneguts-i-avisos)
+7. [Calibració de Sentinel-2 amb el blanc de Shadnagar (S18)](#7-calibració-de-sentinel-2-amb-el-blanc-de-shadnagar-s18)
+8. [Mòduls de classe](#8-mòduls-de-classe)
+9. [Correspondència amb les sessions](#9-correspondència-amb-les-sessions)
+10. [Problemes coneguts i avisos](#10-problemes-coneguts-i-avisos)
 
 ---
 
@@ -54,6 +55,7 @@ CDIO1/
 │   │   └── *.py                  Prototips: descàrrega STAC, multithreading, NDWI, visualització
 │   ├── Big_Data/                 Preparació de dades de la S10 (en curs) + CSV del professorat
 │   ├── shoretrend/               Anàlisi i predicció de l'erosió (S10, S11, S12)
+│   ├── calibration/              Calibració geomètrica i radiomètrica amb el blanc de Shadnagar (S18)
 │   ├── banda_*/, ndwi/, rgb/     Sortides de main.py (GeoTIFF, ignorades per git)
 │   └── outputs/                  Sortides de main.py (màscares, costa, PNG)
 │
@@ -79,73 +81,26 @@ CDIO1/
 ## 3. Flowchart global
 
 ```mermaid
+%%{init: {'theme': 'base', 'themeVariables': {'background': '#ffffff', 'primaryColor': '#ffffff', 'primaryTextColor': '#000000', 'primaryBorderColor': '#333333', 'lineColor': '#333333'}}}%%
 flowchart TD
-    %% ---------- Entrades ----------
-    subgraph IN["Entrades"]
-        CFG["Homework/config.yaml<br/>dates, núvols, bandes, rutes"]
-        AOI["Homework/API/polygon.geojson<br/>àrea de Castelldefels"]
-        STAC[("Catàleg STAC<br/>Earth Search · Sentinel-2 L2A")]
-        GT["Ortofotos AMB/ICGC<br/>ground_truth/*.csv"]
-        ATENEA["CSV del professorat<br/>shoreline_distances_2017_2024.csv<br/>shoreline_distances_h1_2025.csv"]
-    end
+    A["Sèrie 2017-2024<br/>shoreline_distances.csv"] --> B["1 · Preparació<br/>sèrie temporal mensual<br/>+ anàlisi de dades que falten"]
+    B --> C["2 · Anàlisi<br/>tendència + temporal Gloria"]
+    C --> D["Model paramètric<br/>tendència + FFT"]
+    C --> E["Xarxes recurrents<br/>LSTM / GRU"]
+    D --> F["3 · Predicció<br/>gener-juny 2025<br/>amb el millor model"]
+    E --> F
+    G["Observacions reals<br/>gener-juny 2025"] --> H
+    F --> H["4 · Avaluació<br/>comparació amb dades reals<br/>RMSE · MAE · R²"]
 
-    %% ---------- Pipeline principal ----------
-    subgraph MAIN["Homework/main.py · pipeline principal"]
-        SEARCH["Cerca STAC<br/>filtre de núvols"] --> STACK["stackstac<br/>cub temps × banda × y × x"]
-        STACK --> PAR["ThreadPoolExecutor<br/>una data per fil"]
-        PAR --> BANDS["Exportar bandes R, G, B, NIR<br/>i RGB (GeoTIFF)"]
-        PAR --> NDWI["NDWI = (G − NIR) / (G + NIR)"]
-        NDWI --> WATER["detect_waterbody<br/>NDWI > 0 → aigua"]
-        WATER --> COAST["estimate_coastline<br/>gradient morfològic"]
-        COAST --> PNG["GeoTIFF + PNG per data"]
-    end
-
-    %% ---------- Coastline estimator ----------
-    subgraph CE["coastline_estimator · cridat per main.py amb subprocess"]
-        EXT["extract_shorelines.py<br/>vores de la màscara dins l'AOI"] --> ALL["all_shorelines.csv<br/>x, y, date"]
-        ALL --> ERO["calculate_erosion.py<br/>transectes cada 10 m"]
-        ERO --> DIST["shoreline_distances.csv<br/>date, transect_id, distance_m"]
-        DIST --> ANA["analyze.py<br/>gràfics"]
-        ALL --> ERR["error_estimator.py<br/>distància punt-línia"]
-        ERR --> RMSE["rmse_validation_summary.csv"]
-    end
-
-    %% ---------- ShoreTrend ----------
-    subgraph ST["Homework/shoretrend · S10 + S11 + S12"]
-        P1["s10_1_data_preparation.py<br/>neteja + sèrie mensual"] --> P2["s10_2_data_analysis.py<br/>tendència + FFT, Gloria,<br/>velocitat i acceleració"]
-        P2 --> P3["s12_forecasting.py<br/>paramètric + LSTM/GRU<br/>predicció gener-juny 2025"]
-        P3 --> FC["Prediccions, IC 95%,<br/>mètriques i figures"]
-    end
-
-    CFG --> SEARCH
-    AOI --> SEARCH
-    STAC --> SEARCH
-    WATER -->|"màscares waterbody_*.tif"| EXT
-    AOI --> EXT
-    GT --> ERR
-    ATENEA --> P1
-    DIST -.-|"mateix format,<br/>altra referència"| ATENEA
-
-    %% ---------- Mòduls de classe ----------
-    subgraph CLASS["Mòduls de classe (independents)"]
-        AF["acquisition_forecaster<br/>plans KML, TLE, històric STAC"]
-        TS["time_series<br/>S09 ML · S11 predicció Jena"]
-        DN["denoising<br/>boxcar, bilateral"]
-        PB["programming_basics<br/>S02"]
-        GN["gnss<br/>receptor u-blox"]
-        UT["utils.py<br/>visor GeoTIFF"]
-    end
-    TS -.->|"mateixes tècniques"| P3
-    STAC --> AF
+    classDef default fill:#ffffff,stroke:#333333,color:#000000
 ```
 
-**Com llegir-lo.** Hi ha tres blocs de feina del grup, encadenats:
+**Com llegir-lo.** El diagrama segueix els quatre objectius del treball, en ordre:
 
-1. **`Homework/main.py`** descarrega Sentinel-2 i genera, per a cada data, la màscara d'aigua i la línia de costa.
-2. En acabar, `main.py` crida els scripts de **`coastline_estimator`**, que converteixen aquestes màscares en distàncies per transecte i les validen amb ortofotos.
-3. **`Homework/shoretrend`** analitza i prediu l'erosió a partir de la sèrie llarga 2017–2024 del professorat. Té el mateix format que la sortida del pas 2, però una línia de referència diferent.
-
-Els mòduls de classe no depenen del pipeline. ShoreTrend reaprofita les tècniques de `time_series/s11_*`.
+1. **Preparació** (`s10_1_data_preparation.py`): la sèrie de distàncies 2017–2024 del professorat es transforma en una sèrie temporal mensual i s'analitzen les dades que falten.
+2. **Anàlisi** (`s10_2_data_analysis.py`): s'identifica la tendència i l'impacte del temporal Gloria amb un model paramètric (tendència + cicles FFT).
+3. **Predicció** (`s12_forecasting.py`): el model paramètric i les xarxes neuronals recurrents (LSTM/GRU) prediuen la posició de la costa de gener a juny de 2025, i es tria el millor model.
+4. **Avaluació**: les prediccions es comparen amb les observacions reals de gener–juny 2025, que només entren en aquest pas (RMSE, MAE i R²).
 
 ---
 
@@ -364,7 +319,106 @@ Els cicles són les 2 freqüències més fortes de la FFT del residu. El model *
 
 ---
 
-## 7. Mòduls de classe
+## 7. Calibració de Sentinel-2 amb el blanc de Shadnagar (S18)
+
+El blanc de calibració de Shadnagar (Índia, lat 17,034261, lon 78,183078) és un tauler d'escacs de 2 × 2 caselles d'uns 60 m: blanques al NE i al SO, negres al NO i al SE. El seu centre és el *ground truth* geomètric, i les caselles fan de panells de referència radiomètrica.
+
+### Com executar-lo
+
+Des de l'arrel, **en ordre**:
+
+```
+Scripts\python.exe Homework\calibration\s18_1_download.py
+Scripts\python.exe Homework\calibration\s18_2_geometry.py
+Scripts\python.exe Homework\calibration\s18_2_geometry.py --level L1C
+Scripts\python.exe Homework\calibration\s18_3_recalibration.py
+Scripts\python.exe Homework\calibration\s18_4_l1c_vs_l2a.py
+Scripts\python.exe Homework\calibration\s18_5_radiometric.py
+Scripts\python.exe Homework\calibration\s18_6_distorted_coastline.py --green Homework\calibration\data\distorted\S2A_MSIL2A_20210611T104021_N0500_R008_T31TDF_20230315T174209_green_distorted.tif --nir Homework\calibration\data\distorted\S2A_MSIL2A_20210611T104021_N0500_R008_T31TDF_20230315T174209_nir_distorted.tif
+```
+
+La descàrrega tarda uns minuts: només llegeix una finestra de 300 × 300 m de cada banda, no els fitxers sencers de ~100 MB. Les sortides es desen a `Homework/calibration/output/part{2..6}/`.
+
+| Opció | Efecte |
+|---|---|
+| `s18_1 --start / --end / --n-dates` | Període i nombre de dates (per defecte, 2024–2025 i 10 dates) |
+| `s18_2 --manual` | Marcar el centre amb clics a `utils.py → show_geotiff()`, com a les diapositives, en lloc de la detecció automàtica |
+| `s18_3 --model global\|per_satellite\|per_band\|per_satellite_band` | Força el model de recalibració |
+| `s18_6 --green-ref / --nir-ref / --gt` | Imatges sense distorsió i *ground truth* (per defecte, el mateix producte baixat d'Earth Search i l'ortofoto de data més propera) |
+
+Si es tenen mesures de camp (Shadnagar o RadCalNet), es poden posar a `data/ground_reflectance.csv` amb les columnes `band,white,black`, i `s18_5` les fa servir com a referència.
+
+### Què fa cada script
+
+| Script | Què fa |
+|---|---|
+| `common.py` | Constants (blanc, bandes, mida del retall) i funcions comunes: lectura parcial per HTTP, conversió a UTM, detector del centre, reflectància, RMSE |
+| `s18_1_download.py` | Cerca a STAC (Earth Search) escenes L2A amb menys d'un 2 % de núvols que tinguin parella L1C, i comprova amb l'SCL que el retall estigui net. Tria 10 dates repartides en el temps (4 S2A, 3 S2B, 3 S2C) i baixa els retalls L2A (B02, B03, B04, B08, SCL, AOT, WVP) i L1C, a més de les metadades XML |
+| `s18_2_geometry.py` | Retalla cada imatge al contorn del blanc (`target.geojson`, ~150 × 150 m, a `data/<nivell>_target/`), hi localitza el centre a cada banda i data i calcula l'error (dx, dy) respecte al *ground truth*. Dona RMSE_blue/green/red/nir, RMSE_2A/2B/2C, RMSE_global i l'RMSE per data |
+| `s18_3_recalibration.py` | Recalibració geomètrica: estima el desplaçament sistemàtic i el resta de la georeferència. Compara 4 models amb validació creuada deixant una data fora i desa els GeoTIFF corregits |
+| `s18_4_l1c_vs_l2a.py` | L1C vs L2A: mides de fitxer, tipus de dada, rangs, valors de les caselles blanques i negres, subproductes disponibles i RMSE geomètric |
+| `s18_5_radiometric.py` | Genera reflectància de superfície a partir de L1C amb implementació pròpia (correcció de Rayleigh i *empirical line* amb els panells) i la compara amb el L2A oficial |
+| `s18_6_distorted_coastline.py` | Línia de costa amb NDWI de les imatges distorsionades, sense distorsió i distorsionades i recalibrades (*histogram matching* + desplaçament subpíxel). Calcula l'RMSE contra les ortofotos |
+
+### Lògica
+
+- **Fonts de dades.** El L1C de AWS és *requester-pays*, és a dir, cal pagar per baixar-lo. Per això els píxels es llegeixen de la còpia pública de Google Cloud (`gcp-public-data-sentinel-2`), que té els mateixos productes SAFE de L1C i L2A. Es fa servir sempre el tile **43QHU**: el blanc cau a la zona de solapament amb el 44QKD, i un sol tile garanteix el mateix CRS (EPSG:32643) i la mateixa graella per a totes les dates.
+- **Centre del blanc.** Es fa un ajust per mínims quadrats d'un model de tauler 2 × 2 integrat per píxel (`I = a + b·escacs(x₀, y₀)`) en una finestra de 10 × 10 píxels. La funció de cost té mínims locals, així que primer es fa una cerca en una graella de 0,1 píxels i després s'afina des dels 5 millors punts. Té precisió subpíxel (R² mitjà de 0,95). El contorn de `target.geojson` es fa servir per retallar, no com a *ground truth*: el seu centroide queda a 4,6 m del punt oficial. `show_geotiff()` només dona el centre del píxel clicat (±5 m) i, a més, imprimeix "lon, lat" quan en realitat són coordenades UTM en metres. Per això el *ground truth* es passa a UTM abans de restar.
+- **Recalibració.** Els errors són sobretot un **biaix** constant, de manera que la correcció bàsica és una translació. Perquè la comparació sigui justa, cada data es corregeix amb el biaix estimat amb les altres 9.
+- **Radiometria.** `reflectància = (DN + offset) / 10000`, amb l'offset de −1000 que es llegeix del XML (*baseline* ≥ 04.00). L'*empirical line* s'ajusta amb els panells i es valida amb el **fons** del retall (a més de 8 píxels del blanc), que no s'ha fet servir per ajustar res.
+
+### Resultats (10 dates, 2024-01 → 2025-12)
+
+**Geometria (L2A).** Error mitjà de **+2,4 m a l'est i −0,8 m al nord**, amb una desviació típica de només 0,6–0,7 m.
+
+| RMSE (m) | blue | green | red | nir | S2A | S2B | S2C | global |
+|---|---|---|---|---|---|---|---|---|
+| Sense corregir | 2,61 | 2,70 | 2,61 | 2,76 | 2,66 | 2,57 | 2,79 | **2,67** |
+| Recalibrat (biaix global, validació creuada) | 1,02 | 1,05 | 0,99 | 1,00 | 0,92 | 1,29 | 0,78 | **1,01** |
+
+- Totes les bandes i satèl·lits tenen el mateix biaix, i l'RMSE és d'una quarta part de píxel.
+- La variació temporal és de 1,2 a 3,3 m segons la data, sense una tendència clara.
+- S2B és el més irregular: el seu biaix nord (−0,3 m) és diferent del d'S2A i S2C (−1,0 m), i té la data amb menys error (2025-12-13, 1,2 m). Per això queda amb l'RMSE més alt després de corregir.
+- Després de corregir, l'RMSE és d'**1 m**, una desena de píxel. Aplicat a les GeoTIFF, passa de 2,67 a 0,91 m.
+- Un model per satèl·lit o per banda **no millora** el model global: té més paràmetres per a les mateixes dades.
+
+**L1C vs L2A.**
+- **Mides i tipus.** Les dues són `uint16` amb offset −1000. Una banda de 10 m pesa ~104–130 MB a L1C i ~121–135 MB a L2A; el producte sencer, ~835 MB i ~1,2 GB.
+- **Subproductes.** L2A afegeix SCL, AOT, WVP i les màscares de probabilitat de núvol i neu (`MSK_CLDPRB`, `MSK_SNWPRB`), i remostreja les bandes a 10, 20 i 60 m. En canvi, **no té B10** (cirrus). L1C només té les bandes a la resolució nativa.
+- **Caselles blanques i negres.** A L1C (TOA), l'atmosfera redueix el contrast. La casella blanca passa de 0,33–0,48 (L2A) a 0,26–0,39 (L1C), i la negra puja de 0,08–0,12 a 0,13–0,14 per la radiància de camí, sobretot al blau.
+- **Geometria.** L1C té el **mateix RMSE geomètric** (2,64 vs 2,67 m), perquè les dues comparteixen la mateixa graella: L2A només canvia la radiometria.
+
+**Calibració radiomètrica L1C → L2A** (RMSE en reflectància respecte al L2A oficial, als píxels de fons):
+
+| Mètode | blue | green | red | nir | global (relatiu) |
+|---|---|---|---|---|---|
+| Sense correcció (TOA) | 0,054 | 0,023 | 0,023 | 0,032 | 0,033 (25 %) |
+| Rayleigh (físic) | 0,019 | 0,018 | 0,026 | 0,035 | 0,025 (15 %) |
+| *Empirical line* (panells) | 0,015 | 0,011 | 0,014 | 0,013 | **0,013 (9 %)** |
+
+La correcció de Rayleigh arregla bé el blau, on domina la dispersió molecular, però no té en compte els aerosols ni l'absorció. L'*empirical line* s'hi acosta molt més. Tot i així, sense mesures de camp, la referència dels panells és la mitjana L2A de les **altres** dates, de manera que és una aproximació a sen2cor i no una calibració independent.
+
+**Línia de costa amb distorsions.** Les imatges del professorat són el tile 31TDF del 2021-06-11 (`S2A_MSIL2A_20210611T104021_N0500_..._{green,nir}_distorted.tif`). Cal copiar-les a `Homework/calibration/data/distorted/`.
+
+- La referència sense distorsió és **el mateix producte** (N0500), baixat del catàleg Collection-1 d'Earth Search i retallat a l'AOI.
+- El *ground truth* és l'ortofoto ICGC del 2021-06-09, dos dies abans de la imatge.
+- Les distorsions són:
+  - **Geomètriques:** la georeferència està desplaçada **+30 m E, +20 m N al green** i **−50 m E, −40 m N al nir**. Per tant, les dues bandes ja no coincideixen entre elles.
+  - **Radiomètriques:** un offset de **+96 DN al green** i **−110 DN al nir**, amb un guany d'aproximadament 1.
+- La recalibració recupera els desplaçaments: (−3,0, +2,0) píxels al green i (+5,0, −3,75) al nir. Són 30/20 m i 50/37,5 m, molt a prop dels valors reals.
+
+| Cas | Punts de costa | RMSE (m) |
+|---|---|---|
+| Sense distorsió | 913 | **12,99** |
+| Distorsionada | 428 | **37,76** |
+| Distorsionada + recalibrada | 853 | **12,78** |
+
+- Les distorsions **multipliquen l'RMSE per gairebé 3**. La costa es desplaça uns 40 m cap al sud i en desapareix més de la meitat, perquè el green i el nir desalineats i amb offsets oposats donen un NDWI erroni a la franja de la platja.
+- Després de la recalibració bàsica (*histogram matching* i translació subpíxel de cada banda), l'RMSE torna al valor de la imatge original.
+
+---
+
+## 8. Mòduls de classe
 
 ### `time_series/`: aprenentatge automàtic i sèries temporals (S09, S11)
 
@@ -458,7 +512,7 @@ Scripts\python.exe utils.py <imatge.tif>
 
 ---
 
-## 8. Correspondència amb les sessions
+## 9. Correspondència amb les sessions
 
 | Sessió | Tema | On és |
 |---|---|---|
@@ -469,11 +523,12 @@ Scripts\python.exe utils.py <imatge.tif>
 | S10 | Preparació i anàlisi de l'erosió de Castelldefels | `Homework/shoretrend/s10_*`, `Homework/Big_Data/` |
 | S11 | Predicció: tendència + FFT, IC, LSTM/GRU | `time_series/s11_*` (Jena) i `Homework/shoretrend/s12_forecasting.py` (costa) |
 | S12 | Predicció gener–juny 2025 i comparació de models | `Homework/shoretrend/s12_forecasting.py` |
+| S18 | Calibració geomètrica i radiomètrica (Shadnagar, L1C vs L2A) | `Homework/calibration/` |
 | S19 | Previsió d'adquisicions | `acquisition_forecaster/` |
 
 ---
 
-## 9. Problemes coneguts i avisos
+## 10. Problemes coneguts i avisos
 
 | Problema | On | Efecte | Solució |
 |---|---|---|---|
@@ -486,4 +541,4 @@ Scripts\python.exe utils.py <imatge.tif>
 | Signe de `distance_m` | CSV del professorat i `calculate_erosion.py` | Gloria surt com a salt **positiu** (+13,6 m), però el màxim estacional cau a l'estiu: hi ha dues lectures possibles | Confirmar el conveni abans d'interpretar erosió vs acreció |
 | Referències diferents | `shoreline_distances.csv` del projecte vs CSV del professorat | El nostre CSV mesura respecte a la primera data de 2025; no és comparable amb la sèrie 2017–2024 | Fer servir els CSV del professorat per a ShoreTrend |
 | CSV duplicat | `Homework/Big_Data/` i `Homework/shoretrend/data/` | Dues còpies de 22 MB al repositori | Deixar-ne una |
-| `.gitignore` | Arrel | Ignora la venv, `*.tif`, `*.png` (excepte les figures de ShoreTrend) i les sortides de `time_series/` | — |
+| `.gitignore` | Arrel | Ignora la venv, `*.tif`, `*.png` (excepte les figures de ShoreTrend i de calibració), les sortides de `time_series/` i les metadades XML de `Homework/calibration/data/meta/` | — |

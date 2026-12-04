@@ -1,0 +1,26 @@
+layer,L1C,L2A
+AOT,-,"R10m, R20m, R60m"
+B01,native,"R20m, R60m"
+B02,native,"R10m, R20m, R60m"
+B03,native,"R10m, R20m, R60m"
+B04,native,"R10m, R20m, R60m"
+B05,native,"R20m, R60m"
+B06,native,"R20m, R60m"
+B07,native,"R20m, R60m"
+B08,native,R10m
+B09,native,R60m
+B10,native,-
+B11,native,"R20m, R60m"
+B12,native,"R20m, R60m"
+B8A,native,"R20m, R60m"
+MSK_CLASSI,native,native
+MSK_CLDPRB_20m,-,native
+MSK_CLDPRB_60m,-,native
+MSK_DETFOO,native,native
+MSK_QUALIT,native,native
+MSK_SNWPRB_20m,-,native
+MSK_SNWPRB_60m,-,native
+PVI (preview),native,native
+SCL,-,"R20m, R60m"
+TCI,native,"R10m, R20m, R60m"
+WVP,-,"R10m, R20m, R60m"

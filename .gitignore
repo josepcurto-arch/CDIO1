@@ -15,6 +15,9 @@ __pycache__/
 *.png
 # ...excepte les figures de ShoreTrend, que van al report
 !Homework/shoretrend/output/**/*.png
+# ...i les de calibració (sessió 18). Les metadades XML es tornen a baixar amb s18_1_download.py
+!Homework/calibration/output/**/*.png
+Homework/calibration/data/meta/
 
 # Sortides dels scripts de classe (time_series/s11_*)
 time_series/models/

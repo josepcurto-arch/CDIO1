@@ -1,0 +1,4 @@
+case,coastline_points,rmse_m,"shift_green_px (row, col)","shift_nir_px (row, col)"
+non-distorted,913,12.99,,
+distorted,428,37.76,,
+distorted + re-calibrated,853,12.78,"1.99, -3.00","-3.75, 5.00"
